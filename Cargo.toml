@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-nix = { version = "0.31.2", features = ["user"], default-features = false }
+nix = { version = "0.32.0", features = ["user"], default-features = false }
 parking_lot = { version = "0.12.5", default-features = false}
 
 [workspace.lints.rust]
