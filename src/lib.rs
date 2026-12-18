@@ -174,6 +174,11 @@ impl error::Error for Error {
         Some(&self.errno as &dyn error::Error)
     }
 }
+impl From<Error> for Errno {
+    fn from(val: Error) -> Self {
+        val.errno
+    }
+}
 impl Error {
     #[must_use]
     pub const fn new(mode: Mode, errno: Errno, call: &'static str) -> Self {
