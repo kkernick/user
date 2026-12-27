@@ -280,6 +280,10 @@ fn switch(mode: Mode) -> Result<(), Error> {
 /// ## Errors
 /// If the underlying syscall fails
 pub fn drop(mode: Mode) -> Result<(), Error> {
+    if !*SETUID {
+        return Ok(());
+    }
+
     match mode {
         Mode::Real => {
             setresuid(USER.real, USER.real, USER.real)
