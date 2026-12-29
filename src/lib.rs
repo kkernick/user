@@ -28,6 +28,11 @@ struct State {
 
     /// How many scopes are using this schedule.
     cooperating: usize,
+
+    /// The mode the process operated under before the current schedule
+    /// began. This is restored when the last scope is dropped, regardless
+    /// of which thread drops it.
+    original: Mode,
 }
 
 /// The current cooperative state.
@@ -37,6 +42,7 @@ struct State {
 static STATE: Mutex<State> = Mutex::new(State {
     mode: Mode::Original,
     cooperating: 0,
+    original: Mode::Original,
 });
 
 /// A condition variable for threads waiting for the cooperative state to
@@ -83,6 +89,11 @@ impl UserScope {
 
             // If the state is empty or we own it, change the mode.
             if state.cooperating == 0 || state.cooperating == held {
+                // Capture the pre-schedule mode when the first scope is
+                // acquired, so the final drop can always restore it.
+                if state.cooperating == 0 {
+                    state.original = state.mode;
+                }
                 let previous = state.mode;
                 crate::switch(mode).expect("FATAL: Could not change operating mode");
 
@@ -125,26 +136,18 @@ impl Drop for UserScope {
         state.cooperating -= 1;
         let empty = state.cooperating == 0;
 
-        // If the schedule is changing, revert the mode and alert others
+        // If the schedule is empty, or this thread owns all remaining scopes,
+        // revert the mode.
         if empty || state.cooperating == HELD.with_borrow(Vec::len) {
-            // Only make a syscall if we need to.
-            if state.mode != previous {
-                crate::switch(previous).expect("FAILED: Could not restore operating mode");
-                state.mode = previous;
-            }
-
-            mem::drop(state);
-
-            // If the entire state is changing, notify one thread so it can change + notify_all
-            if empty {
-                WAKELOCK.notify_one();
-
-            // If our thread has ownership, notify every other thread so they can check for
-            // cooperation.
-            } else {
-                WAKELOCK.notify_all();
+            let restore = if empty { state.original } else { previous };
+            if state.mode != restore {
+                crate::switch(restore).expect("FAILED: Could not restore operating mode");
+                state.mode = restore;
             }
         }
+
+        mem::drop(state);
+        WAKELOCK.notify_all();
     }
 }
 
@@ -384,4 +387,50 @@ macro_rules! as_effective {
     ($ret:ty, $body:block) => {{ user::run_as!(user::Mode::Effective, $ret, $body) }};
     ($body:block) => {{ user::run_as!(user::Mode::Effective, $body) }};
     ($expr:expr) => {{ user::run_as!(user::Mode::Effective, { $expr }) }};
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::{Mode, UserScope};
+    use std::{sync::mpsc, thread, time::Duration};
+
+    /// Regression test for a deadlock in `UserScope`
+    #[test]
+    fn drop_wakes_parked_waiters() {
+        let (owned_tx, owned_rx) = mpsc::channel();
+        let (coop_tx, coop_rx) = mpsc::channel();
+        let (go1_tx, go1_rx) = mpsc::channel();
+        let (go2_tx, go2_rx) = mpsc::channel();
+        let (done_tx, done_rx) = mpsc::channel();
+
+        let _t1 = thread::spawn(move || {
+            let _real = UserScope::new(Mode::Real);
+            owned_tx.send(()).unwrap();
+            go1_rx.recv().unwrap();
+            let _effective = UserScope::new(Mode::Effective);
+            done_tx.send(()).unwrap();
+        });
+
+        let _t2 = thread::spawn(move || {
+            let _coop = UserScope::new(Mode::Real);
+            coop_tx.send(()).unwrap();
+            go2_rx.recv().unwrap();
+        });
+
+        owned_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("thread 1 failed to acquire its first scope");
+        coop_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("thread 2 failed to cooperate");
+
+        go1_tx.send(()).unwrap();
+        thread::sleep(Duration::from_millis(100));
+        go2_tx.send(()).unwrap();
+
+        done_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("thread 1 deadlocked while acquiring a nested mode");
+    }
 }
