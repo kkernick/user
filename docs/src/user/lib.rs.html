@@ -377,16 +377,16 @@
 <a href=#377 id=377 data-nosnippet>377</a>
 <a href=#378 id=378 data-nosnippet>378</a><span class="attr">#[macro_export]
 <a href=#379 id=379 data-nosnippet>379</a></span><span class="macro">macro_rules!</span> as_real {
-<a href=#380 id=380 data-nosnippet>380</a>    (<span class="macro-nonterminal">$ret</span>:ty, <span class="macro-nonterminal">$body</span>:block) =&gt; {{ <span class="macro">user::run_as!</span>(user::Mode::Real, <span class="macro-nonterminal">$ret</span>, <span class="macro-nonterminal">$body</span>) }};
-<a href=#381 id=381 data-nosnippet>381</a>    (<span class="macro-nonterminal">$body</span>:block) =&gt; {{ <span class="macro">user::run_as!</span>(user::Mode::Real, <span class="macro-nonterminal">$body</span>) }};
-<a href=#382 id=382 data-nosnippet>382</a>    (<span class="macro-nonterminal">$expr</span>:expr) =&gt; {{ <span class="macro">user::run_as!</span>(user::Mode::Real, { <span class="macro-nonterminal">$expr </span>}) }};
+<a href=#380 id=380 data-nosnippet>380</a>    (<span class="macro-nonterminal">$expr</span>:expr) =&gt; {{ <span class="macro">user::run_as!</span>(user::Mode::Real, { <span class="macro-nonterminal">$expr </span>}) }};
+<a href=#381 id=381 data-nosnippet>381</a>    (<span class="macro-nonterminal">$ret</span>:ty, <span class="macro-nonterminal">$body</span>:block) =&gt; {{ <span class="macro">user::run_as!</span>(user::Mode::Real, <span class="macro-nonterminal">$ret</span>, <span class="macro-nonterminal">$body</span>) }};
+<a href=#382 id=382 data-nosnippet>382</a>    (<span class="macro-nonterminal">$body</span>:block) =&gt; {{ <span class="macro">user::run_as!</span>(user::Mode::Real, <span class="macro-nonterminal">$body</span>) }};
 <a href=#383 id=383 data-nosnippet>383</a>}
 <a href=#384 id=384 data-nosnippet>384</a>
 <a href=#385 id=385 data-nosnippet>385</a><span class="attr">#[macro_export]
 <a href=#386 id=386 data-nosnippet>386</a></span><span class="macro">macro_rules!</span> as_effective {
-<a href=#387 id=387 data-nosnippet>387</a>    (<span class="macro-nonterminal">$ret</span>:ty, <span class="macro-nonterminal">$body</span>:block) =&gt; {{ <span class="macro">user::run_as!</span>(user::Mode::Effective, <span class="macro-nonterminal">$ret</span>, <span class="macro-nonterminal">$body</span>) }};
-<a href=#388 id=388 data-nosnippet>388</a>    (<span class="macro-nonterminal">$body</span>:block) =&gt; {{ <span class="macro">user::run_as!</span>(user::Mode::Effective, <span class="macro-nonterminal">$body</span>) }};
-<a href=#389 id=389 data-nosnippet>389</a>    (<span class="macro-nonterminal">$expr</span>:expr) =&gt; {{ <span class="macro">user::run_as!</span>(user::Mode::Effective, { <span class="macro-nonterminal">$expr </span>}) }};
+<a href=#387 id=387 data-nosnippet>387</a>    (<span class="macro-nonterminal">$expr</span>:expr) =&gt; {{ <span class="macro">user::run_as!</span>(user::Mode::Effective, { <span class="macro-nonterminal">$expr </span>}) }};
+<a href=#388 id=388 data-nosnippet>388</a>    (<span class="macro-nonterminal">$ret</span>:ty, <span class="macro-nonterminal">$body</span>:block) =&gt; {{ <span class="macro">user::run_as!</span>(user::Mode::Effective, <span class="macro-nonterminal">$ret</span>, <span class="macro-nonterminal">$body</span>) }};
+<a href=#389 id=389 data-nosnippet>389</a>    (<span class="macro-nonterminal">$body</span>:block) =&gt; {{ <span class="macro">user::run_as!</span>(user::Mode::Effective, <span class="macro-nonterminal">$body</span>) }};
 <a href=#390 id=390 data-nosnippet>390</a>}
 <a href=#391 id=391 data-nosnippet>391</a>
 <a href=#392 id=392 data-nosnippet>392</a><span class="attr">#[cfg(test)]
