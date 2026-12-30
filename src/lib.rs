@@ -377,16 +377,16 @@ macro_rules! run_as {
 
 #[macro_export]
 macro_rules! as_real {
+    ($expr:expr) => {{ user::run_as!(user::Mode::Real, { $expr }) }};
     ($ret:ty, $body:block) => {{ user::run_as!(user::Mode::Real, $ret, $body) }};
     ($body:block) => {{ user::run_as!(user::Mode::Real, $body) }};
-    ($expr:expr) => {{ user::run_as!(user::Mode::Real, { $expr }) }};
 }
 
 #[macro_export]
 macro_rules! as_effective {
+    ($expr:expr) => {{ user::run_as!(user::Mode::Effective, { $expr }) }};
     ($ret:ty, $body:block) => {{ user::run_as!(user::Mode::Effective, $ret, $body) }};
     ($body:block) => {{ user::run_as!(user::Mode::Effective, $body) }};
-    ($expr:expr) => {{ user::run_as!(user::Mode::Effective, { $expr }) }};
 }
 
 #[cfg(test)]
