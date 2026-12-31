@@ -4,18 +4,38 @@ use nix::{
     errno::Errno,
     unistd::{ResGid, ResUid, getresgid, getresuid, setresgid, setresuid},
 };
-use parking_lot::{Condvar, Mutex};
+use parking_lot::{Condvar, Mutex, RwLock};
 use std::{cell::RefCell, error, fmt, mem, sync::LazyLock};
 
 /// The Real, Effective, and Saved UID of the application.
-pub static USER: LazyLock<ResUid> = LazyLock::new(|| getresuid().expect("Failed to get UID!"));
+static USER: RwLock<LazyLock<ResUid>> =
+    RwLock::new(LazyLock::new(|| getresuid().expect("Failed to get UID!")));
+
+/// Get the current user IDs
+pub fn user() -> ResUid {
+    **USER.read()
+}
 
 /// The Real, Effective, and Saved GID of the application.
-pub static GROUP: LazyLock<ResGid> = LazyLock::new(|| getresgid().expect("Failed to get GID!"));
+static GROUP: RwLock<LazyLock<ResGid>> =
+    RwLock::new(LazyLock::new(|| getresgid().expect("Failed to get GID!")));
+
+/// Get the current group IDs
+pub fn group() -> ResGid {
+    **GROUP.read()
+}
 
 /// Whether the system is actually running under setuid. If false, all functions here
 /// are no-ops.
-pub static SETUID: LazyLock<bool> = LazyLock::new(|| USER.effective != USER.real);
+static SETUID: RwLock<LazyLock<bool>> = RwLock::new(LazyLock::new(|| {
+    let user = user();
+    let group = group();
+    user.effective != user.real || group.real != group.effective
+}));
+
+pub fn setuid() -> bool {
+    **SETUID.read()
+}
 
 /// The global cooperative state.
 ///
@@ -211,11 +231,12 @@ pub enum Mode {
 }
 impl fmt::Display for Mode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let user = user();
         match self {
-            Self::Real => write!(f, "{}", USER.real),
-            Self::Effective => write!(f, "{}", USER.effective),
+            Self::Real => write!(f, "{}", user.real),
+            Self::Effective => write!(f, "{}", user.effective),
             Self::Existing => write!(f, "Existing"),
-            Self::Original => write!(f, "{}/{}/{}", USER.real, USER.effective, USER.saved),
+            Self::Original => write!(f, "{}/{}/{}", user.real, user.effective, user.saved),
         }
     }
 }
@@ -234,7 +255,7 @@ impl fmt::Display for Mode {
 /// If a `UserScope` is active in any thread
 #[allow(clippy::significant_drop_tightening)]
 pub fn set(mode: Mode) -> Result<(), Error> {
-    if !*SETUID {
+    if !setuid() {
         return Ok(());
     }
 
@@ -249,26 +270,29 @@ pub fn set(mode: Mode) -> Result<(), Error> {
 
 /// Internal function to switch states.
 fn switch(mode: Mode) -> Result<(), Error> {
-    if !*SETUID {
+    if !setuid() {
         return Ok(());
     }
+
+    let user = user();
+    let group = group();
     match mode {
         Mode::Real => {
-            setresuid(USER.real, USER.real, USER.effective)
+            setresuid(user.real, user.real, user.effective)
                 .map_err(|e| Error::new(mode, e, "setresuid"))?;
-            setresgid(GROUP.real, GROUP.real, GROUP.effective)
+            setresgid(group.real, group.real, group.effective)
                 .map_err(|e| Error::new(mode, e, "setresgid"))?;
         }
         Mode::Effective => {
-            setresuid(USER.effective, USER.effective, USER.real)
+            setresuid(user.effective, user.effective, user.real)
                 .map_err(|e| Error::new(mode, e, "setresuid"))?;
-            setresgid(GROUP.effective, GROUP.effective, GROUP.real)
+            setresgid(group.effective, group.effective, group.real)
                 .map_err(|e| Error::new(mode, e, "setresgid"))?;
         }
         Mode::Original => {
-            setresuid(USER.real, USER.effective, USER.saved)
+            setresuid(user.real, user.effective, user.saved)
                 .map_err(|e| Error::new(Mode::Original, e, "setresuid"))?;
-            setresgid(GROUP.real, GROUP.effective, GROUP.saved)
+            setresgid(group.real, group.effective, group.saved)
                 .map_err(|e| Error::new(Mode::Original, e, "setresgid"))?;
         }
         Mode::Existing => {}
@@ -282,29 +306,38 @@ fn switch(mode: Mode) -> Result<(), Error> {
 ///
 /// ## Errors
 /// If the underlying syscall fails
-pub fn drop(mode: Mode) -> Result<(), Error> {
-    if !*SETUID {
+///
+/// ## Safety
+///
+/// This function *can* change the global setuid bookkeeping. It cannot be used with
+/// multiple threads, as doing so can corrupt the global state and lead to undefined
+/// behavior.
+pub unsafe fn drop(mode: Mode) -> Result<(), Error> {
+    if !setuid() {
         return Ok(());
     }
 
+    let user = user();
+    let group = group();
+
     match mode {
         Mode::Real => {
-            setresuid(USER.real, USER.real, USER.real)
+            setresuid(user.real, user.real, user.real)
                 .map_err(|e| Error::new(mode, e, "setresuid"))?;
-            setresgid(GROUP.real, GROUP.real, GROUP.real)
-                .map_err(|e| Error::new(mode, e, "setresgid"))
+            setresgid(group.real, group.real, group.real)
+                .map_err(|e| Error::new(mode, e, "setresgid"))?;
         }
         Mode::Effective => {
-            setresuid(USER.effective, USER.effective, USER.effective)
+            setresuid(user.effective, user.effective, user.effective)
                 .map_err(|e| Error::new(mode, e, "setresuid"))?;
-            setresgid(GROUP.effective, GROUP.effective, GROUP.effective)
-                .map_err(|e| Error::new(mode, e, "setresgid"))
+            setresgid(group.effective, group.effective, group.effective)
+                .map_err(|e| Error::new(mode, e, "setresgid"))?;
         }
         Mode::Original => {
-            setresuid(USER.real, USER.effective, USER.saved)
+            setresuid(user.real, user.effective, user.saved)
                 .map_err(|e| Error::new(Mode::Original, e, "setresuid"))?;
-            setresgid(GROUP.real, GROUP.effective, GROUP.saved)
-                .map_err(|e| Error::new(Mode::Original, e, "setresgid"))
+            setresgid(group.real, group.effective, group.saved)
+                .map_err(|e| Error::new(Mode::Original, e, "setresgid"))?;
         }
         Mode::Existing => {
             let (user, group) = (
@@ -314,9 +347,20 @@ pub fn drop(mode: Mode) -> Result<(), Error> {
             setresuid(user.real, user.real, user.real)
                 .map_err(|e| Error::new(mode, e, "setresuid"))?;
             setresgid(group.real, group.real, group.real)
-                .map_err(|e| Error::new(mode, e, "setresgid"))
+                .map_err(|e| Error::new(mode, e, "setresgid"))?;
         }
     }
+
+    // Update bookkeeping
+    let uid = getresuid().map_err(|e| Error::new(Mode::Existing, e, "getresuid"))?;
+    let gid = getresgid().map_err(|e| Error::new(Mode::Existing, e, "getresgid"))?;
+    let setuid = (uid.real != uid.effective) || (gid.real != gid.effective);
+
+    **USER.write() = uid;
+    **GROUP.write() = gid;
+    **SETUID.write() = setuid;
+
+    Ok(())
 }
 
 /// Get the current user mode
@@ -332,9 +376,11 @@ pub fn current() -> Result<Mode, Error> {
     let uid = getresuid()
         .map_err(|e| Error::new(Mode::Existing, e, "getresuid"))?
         .real;
-    if uid == USER.real {
+
+    let user = user();
+    if uid == user.real {
         Ok(Mode::Real)
-    } else if uid == USER.effective {
+    } else if uid == user.effective {
         Ok(Mode::Effective)
     } else {
         Err(Error::new(
